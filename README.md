@@ -1,58 +1,65 @@
-# Detecção de Fraude em Cartão de Crédito com Desbalanceamento de Classes
+# Detecção de Fraude em Cartão de Crédito
 
-* **Notebook:** `deteccao_fraude_cartao.ipynb`
-* **Dataset:** [Kaggle Credit Card Fraud Detection](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) (Carregado localmente via `/content/creditcard.csv` no fluxo do Colab, não incluído no repositório por ultrapassar as limitações de tamanho do GitHub).
+Projeto de Machine Learning aplicado à detecção de fraudes em transações de cartão de crédito em um cenário de forte desbalanceamento de classes, cobrindo preparação de dados, treinamento e comparação de modelos, ajuste de limiar e interpretabilidade com SHAP.
 
----
+## 1. O Problema e o Impacto do Desbalanceamento na Avaliação
+Em bases reais de transações financeiras, a classe legítima (`0`) representa a ampla maioria dos eventos, enquanto as fraudes (`1`) são raras (no conjunto de teste avaliado, há **56.864** transações legítimas contra **98** fraudes).
 
-### 1. Problema e por que o desbalanceamento muda a avaliação
-O dataset original é extremamente desbalanceado, contendo **284.807 transações** das quais apenas **492 são fraudes** (aproximadamente **0,172%** do total).
+Nesse contexto, a **acurácia** se torna enganosa: um modelo que classifique quase tudo como não fraude atinge acurácia próxima de `1.00`, mas falha em capturar o risco real. Por isso, a avaliação foca na **classe minoritária (fraude = 1)** por meio de:
+- **Precisão (Precision):** proporção de alertas de fraude que realmente são fraudes (evita bloqueios indevidos e atrito com o cliente).
+- **Recall (Revocação):** proporção de fraudes reais que o modelo consegue capturar (reduz perdas financeiras diretas).
+- **F1-Score:** média harmônica entre precisão e recall, equilibrando os dois tipos de erro.
 
-Em cenários de desbalanceamento severo como este, a métrica de **Acurácia é uma armadilha**. Se o modelo simplesmente classificar todas as transações como legítimas (classe 0), ele alcançará uma acurácia de **99,82%**, mas será completamente inútil para o negócio por não detectar nenhuma fraude. Por isso, as métricas corretas de avaliação são focadas estritamente na classe minoritária (Classe 1):
-*   **Recall (Sensibilidade):** Mede a proporção de fraudes reais que o modelo conseguiu detectar. Um recall baixo significa que o banco está deixando fraudes passarem.
-*   **Precisão:** Mede a proporção de alertas de fraude que eram realmente corretos. Uma precisão baixa gera um excesso de alarmes falsos, bloqueando cartões de clientes legítimos.
-*   **F1-Score:** A média harmônica entre precisão e recall, fornecendo uma métrica única sobre a eficiência do modelo na classe minoritária.
+## 2. Preparação dos Dados
+Nesta etapa, estruturamos o pipeline de tratamento de dados para mitigar riscos de vazamento e garantir consistência teórica na modelagem:
 
----
+Isolamento das Variáveis: Separamos a variável dependente (alvo) Class das variáveis preditoras explicativas do dataset.
+Divisão Estratificada: Dividimos o dataset em conjuntos de treino (80%) e teste (20%) de maneira estratificada (stratify=y), garantindo que a baixíssima proporção de casos de fraudes fosse preservada idêntica em ambos os conjuntos.
+Tratamento de Assimetria: Aplicamos a transformação logarítmica (np.log1p) na coluna Amount nos subconjuntos criados para suavizar a distribuição de valores de transações financeiras e reduzir o impacto de outliers no desempenho dos modelos.
+Pré-processamento Isolado (Escalonamento): Configuramos um ColumnTransformer que padroniza (StandardScaler) apenas as variáveis numéricas originais (Time e Amount), preservando as colunas V1 a V28 (que já haviam sido transformadas por PCA) intactas. Esse pré-processador é executado exclusivamente dentro de nossos Pipelines de modelagem para evitar qualquer tipo de data leakage.
+## 3. Comparação entre os Modelos (Classe 1 — Fraude)
+Métricas obtidas no conjunto de teste:
 
-### 2. Preparação dos dados
-As etapas de preparação seguiram as melhores práticas de ciência de dados para evitar vazamento de dados (*data leakage*) e viabilizar o treinamento:
-*   **Verificação de Nulos:** Verificamos com `df.isna().sum()` que não existem valores faltantes na base, eliminando a necessidade de qualquer remoção via `dropna()`.
-*   **Divisão Treino/Teste Prévia:** Dividimos a base em 80% treino e 20% teste de forma estratificada (`stratify=y` com `random_state=42`), garantindo que o comportamento das fraudes permaneça proporcional nos dois conjuntos.
-*   **Transformação Logarítmica:** Aplicamos a transformação logarítmica `np.log1p` na coluna `Amount` (Valor) para reduzir a forte assimetria característica do valor de compras.
-*   **Padronização Isolada (Pipelines):** O `StandardScaler` foi ajustado apenas nas variáveis `Time` e `Amount` estritamente com os dados de treino dentro de um `ColumnTransformer` inserido em um `Pipeline`. Isso garantiu que os parâmetros de escala do conjunto de teste permanecessem invisíveis durante o treinamento.
-*   **Tratamento do Desbalanceamento:** Empregamos o uso de parâmetros nativos de pesos de classe para penalizar erros na classe minoritária: `class_weight='balanced'` no Random Forest e `scale_pos_weight` calculado dinamicamente no XGBoost (proporção de negativos para positivos ~577.28).
-
----
-
-### 3. Comparação entre modelos
-
-Todas as métricas foram extraídas da avaliação direta do conjunto de teste:
-
-| Modelo | Recall (fraude) | Precisão (fraude) | F1 (fraude) |
+| Modelo | Precisão (Classe 1) | Recall (Classe 1) | F1-Score (Classe 1) |
 | :--- | :---: | :---: | :---: |
-| **Logistic Regression (Baseline)** | 0.6224 | 0.8243 | 0.7093 |
-| **Random Forest (Balanced)** | 0.7449 | 0.9605 | 0.8391 |
-| **XGBoost (Baseline)** | **0.8265** | 0.8710 | **0.8482** |
-| **XGBoost (Otimizado via GridSearch)** | 0.7551 | 0.8043 | 0.7789 |
+| Logistic Regression (Baseline) | 0.8243 | 0.6224 | 0.7093 |
+| Random Forest (Balanced) | 0.9605 | 0.7449 | 0.8391 |
+| XGBoost (Baseline) | 0.8710 | 0.8265 | 0.8482 |
+| XGBoost (Otimizado + Limiar Ajustado) | 0.8043 | 0.7551 | 0.7789 |
 
-**Discussão do Trade-off e Escolha do Modelo:**
-O modelo **XGBoost (Baseline)** foi selecionado como o campeão para este projeto. Ele apresentou o melhor equilíbrio geral (F1-Score de **0.8482**), conseguindo recuperar a maior parte das fraudes (**Recall de 82,65%**) com um nível muito baixo de falsos positivos (**Precisão de 87,10%**). 
+## 4. Limiar de Decisão e Análise com SHAP
+Limiar escolhido: 0.8143, calibrado estritamente no conjunto de treino a partir da curva Precision-Recall buscando maximizar o F1-score (y_prob >= 0.8143). No teste, o modelo otimizado obteve uma precisão de 0.8043 (80,43%), recall de 0.7551 (75,51%) e F1-score de 0.7789 (77,89%) para a detecção de fraude (Classe 1).
+O que o SHAP mostrou: com o TreeExplainer aplicado sobre uma amostra de 2.000 registros do conjunto de teste transformado, o summary plot evidenciou que as variáveis V14, V3, V11, V19 e V9 estão entre as de maior impacto global nas previsões do XGBoost. Especificamente, valores muito baixos das variáveis de segurança geradas pelo PCA (como V14 e V12) exercem uma força de empurrão acentuada que eleva o score de risco do modelo. O gráfico waterfall detalha de forma exata a soma dessas contribuições locais a partir do valor base (base value) para calcular a probabilidade final individual das transações de fraudes reais encontradas na amostra (como nos índices identificados [1109, 1299, 1383]).
 
-O Random Forest é excelente caso o principal objetivo do negócio seja a prevenção extrema a perturbações de clientes bons (Precisão de **96,05%**), mas ele deixa passar 8% a mais de fraudes reais do que o XGBoost.
+## 5. O Que Eu Mudei em Relação à Expert
+1. Prevenção de Vazamento de Dados (Data Leakage)
 
----
+O que foi implementado:
+A separação entre os conjuntos de treinamento e teste foi realizada de forma estratificada e antes de qualquer etapa de transformação, escalonamento ou cálculo estatístico. Além disso, foram criadas cópias explícitas dos dados antes da aplicação de transformações não lineares, como o uso de log1p na variável Amount.
 
-### 4. Limiar de decisão e explicação com SHAP
+Por que isso é importante:
+Qualquer cálculo realizado sobre o conjunto completo de dados antes da divisão pode introduzir informações do conjunto de teste no treinamento do modelo. Esse fenômeno, conhecido como data leakage, gera métricas artificialmente elevadas e não representa o comportamento real do modelo em ambiente de produção. Ao isolar corretamente os dados desde o início do processo, garantimos uma avaliação mais confiável e realista.
 
-*   **Limiar de Decisão Escolhido:** Utilizamos a curva Precision-Recall calculada no conjunto de **treino** para buscar de forma automática o ponto em que o F1-score era maximizado. Para o XGBoost final, o limiar ótimo de decisão encontrado foi **0,8143**. Aplicar um limiar conservador como este prioriza a segurança contra alertas falsos, embora reduza ligeiramente o Recall no teste quando comparado ao limiar padrão de 0.5.
-*   **Análise SHAP (Explicabilidade):**
-    *   **Visão Global (Summary Plot):** Revelou que as variáveis latentes do PCA, principalmente `V17`, `V14`, `V12` e `V10`, são os principais impulsionadores da detecção de fraudes. Baixos valores numéricos nessas colunas estão diretamente associados a comportamentos fraudulentos.
-    *   **Visão Local (Waterfall Plot):** Demonstrou, em uma transação fraudulenta real selecionada, como o desvio dessas variáveis empurra de forma drástica a probabilidade calculada pelo modelo para cima do limiar de segurança.
+2. Estruturação do Pré-processamento com Pipeline e ColumnTransformer
 
----
+O que foi implementado:
+O fluxo de pré-processamento foi reorganizado utilizando os recursos Pipeline e ColumnTransformer da biblioteca scikit-learn. Dessa forma, todas as transformações necessárias passaram a ser executadas de maneira padronizada e integrada ao processo de treinamento do modelo.
 
-### 5. O que mudou em relação à abordagem da Expert
-*   **Vazamento de dados eliminado:** Separamos os conjuntos de treino e teste **antes** de aplicar qualquer normalização, garantindo a integridade científica do modelo.
-*   **Sem dropna desnecessário:** Removemos exclusões cegas da base ao confirmar através de código que a base original não possui nenhum registro nulo.
-*   **Pipelines de Escalonamento Seletivo:** Restringimos a aplicação do `StandardScaler` apenas para as colunas `Time` e `Amount` dentro do pipeline, sem afetar de forma equivocada as variáveis que já passaram por redução de dimensionalidade PCA (`V1` a `V28`).
+Por que isso é importante:
+Essa abordagem elimina inconsistências entre os conjuntos de treino e teste, reduz a possibilidade de erros relacionados ao alinhamento das variáveis e garante que as mesmas transformações sejam aplicadas em todas as etapas do processo. Além disso, a integração do pré-processamento com modelos como o XGBoost evita problemas comuns, como incompatibilidades de atributos (feature_names mismatch) e falhas de dimensionalidade.
+
+3. Ajuste Adequado do Limiar de Decisão (Threshold Tuning)
+
+O que foi implementado:
+A definição do limiar de classificação foi realizada exclusivamente com base nos dados do conjunto de treinamento. Após a identificação do valor mais adequado, esse limiar foi mantido fixo e aplicado posteriormente ao conjunto de teste.
+
+Por que isso é importante:
+Utilizar o conjunto de teste para calibrar o limiar de decisão compromete a imparcialidade da avaliação, pois significa utilizar informações do resultado final para otimizar o modelo. Ao restringir esse ajuste ao conjunto de treinamento, preservamos a independência do teste e garantimos uma validação mais justa e representativa do desempenho real.
+
+4. Otimização Integrada de Hiperparâmetros com GridSearchCV
+
+O que foi implementado:
+A busca pelos melhores hiperparâmetros foi conduzida por meio do GridSearchCV, avaliando o pipeline completo de processamento e modelagem. Como objetivo principal, foi utilizada a métrica Recall, priorizando a identificação do maior número possível de transações fraudulentas.
+
+Por que isso é importante:
+Ao executar a validação cruzada dentro do próprio pipeline, todas as etapas de transformação e treinamento são repetidas corretamente em cada fold de validação. Isso reduz o risco de vazamento de informações durante a busca de hiperparâmetros e proporciona uma estimativa mais robusta e confiável do desempenho do modelo. Além disso, a escolha do Recall como métrica principal está alinhada ao objetivo de negócio de minimizar a ocorrência de fraudes não detectadas.
