@@ -1,0 +1,13 @@
+Requisitos do Sistema
+Para reproduzir e executar com sucesso as análises e modelos deste notebook, certifique-se de possuir as seguintes dependências instaladas no seu ambiente Python:
+
+Python >= 3.8
+pandas (manipulação de dados estruturados em DataFrames)
+numpy (operações matemáticas e vetoriais)
+matplotlib e seaborn (geração de gráficos e visualizações estatísticas)
+scikit-learn >= 1.0 (divisão de dados, normalização, pipelines e métricas)
+xgboost (algoritmo otimizado de Gradient Boosting)
+shap (análise de explicabilidade e importância local/global de variáveis)
+Você pode instalar as bibliotecas de terceiros necessárias rodando o comando abaixo no terminal ou em uma célula do notebook:
+
+pip install pandas numpy matplotlib seaborn scikit-learn xgboost shap
